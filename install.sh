@@ -12,7 +12,7 @@ if [ "$1" = "--system" ]; then
     BIN=/usr/bin
 else
     BIN="$HOME/.local/bin"
-    for f in yourwife yw-gaze niri-pin yw-tray yw-menu-catcher yw-extract-icon; do
+    for f in yourwife yw-gaze niri-pin yw-tray yw-menu-catcher; do
         install -Dm755 "bin/$f" "$BIN/$f"
     done
 fi
@@ -23,7 +23,6 @@ command -v xwayland-satellite >/dev/null || missing+=(xwayland-satellite)
 [ -e /usr/lib/libgtk4-layer-shell.so ] || missing+=(gtk4-layer-shell)
 python3 -c 'import gi' 2>/dev/null || missing+=(python-gobject)
 ldconfig -p 2>/dev/null | grep -q libXtst.so || missing+=(libxtst)
-command -v magick >/dev/null || missing+=(imagemagick)
 [ ${#missing[@]} -eq 0 ] || echo "!! missing packages: ${missing[*]}   (sudo pacman -S ${missing[*]})"
 
 # ── niri rules: drop the lines that need the niri patch if the running niri does not know them
@@ -41,6 +40,10 @@ else
     echo "niri without patches/niri-yourwife.patch: works, but without cursor gaze, smooth resize and above-fullscreen"
 fi
 
+# ── tray icon (two X hair clips, white, like the other tray icons)
+install -Dm644 icons/yourwife.svg ~/.local/share/icons/hicolor/scalable/apps/yourwife.svg
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor >/dev/null 2>&1 || true
+
 # ── game files
 LIB="${STEAM_LIBRARY:-$HOME/.local/share/Steam}"
 GAME="$LIB/steamapps/common/YourWife"
@@ -53,7 +56,6 @@ touch "$USERDATA/linux_alpha"   # true transparency mode
 echo "game scripts -> $USERDATA"
 if [ -d "$GAME" ]; then
     install -Dm644 game/override.cfg "$GAME/override.cfg"; echo "override.cfg -> $GAME"
-    "$BIN/yw-extract-icon" "$GAME/YourWife.exe" || echo "!! could not extract the tray icon"
 else
     echo "!! game folder not found ($GAME): install the game, run it once, then re-run this"
 fi

@@ -13,7 +13,6 @@ pkgbase = yourwife-linux-niri-git
 	depends = python-gobject
 	depends = gtk4-layer-shell
 	depends = libxtst
-	depends = imagemagick
 	depends = noto-fonts
 	depends = noto-fonts-cjk
 	depends = steam

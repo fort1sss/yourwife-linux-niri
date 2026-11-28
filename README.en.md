@@ -39,7 +39,7 @@ Make **Your Wife** (Steam app 3339420, a Live2D anime desktop companion for Wind
 | The game can't resize its own window under niri, so you get cut-off parts and stripes | the game reports the size it wants, `yw-gaze` applies width, height and offset in one niri request, and `no-resize-animation` (patch) turns off niri's resize animation for it |
 | The game menu took 2–20 s to open (it creates a `SystemFont` per row, which is slow under Wine) | `game/linux_key.gd` swaps the menu window's script for `game/linux_menu.gd`: one window, same items and actions, ~10 ms |
 | Clicking outside the menu doesn't close it | `niri-pin` closes it when focus moves to another window; `yw-menu-catcher` adds an invisible layer under the windows that catches clicks on the empty desktop |
-| The Wine tray doesn't work | `bin/yw-tray` provides a StatusNotifierItem with the same actions; its icon is extracted from `YourWife.exe` at install time |
+| The Wine tray doesn't work | `bin/yw-tray` provides a StatusNotifierItem with the same actions; its icon is two white X hair clips (`icons/yourwife.svg`), matching the other tray icons |
 | Floating windows hide under a fullscreen window, and other floating windows (Mod+G) cover her | `above-fullscreen` window rule (patch): she stays visible and clickable above fullscreen windows and above other floating windows; the game's own windows (menu, settings) keep their usual order |
 | Clicking her made her the focused window, so Mod+F, Mod+M etc. acted on her | `no-focus` rule (patch) + `on-xdg-activate "ignore"`: clicks and scrolls reach the game, but focus stays on your window |
 | At startup her window sometimes stayed screen-sized and, though transparent, blocked clicks | `linux_key.gd` re-applies her size 3 and 8 s after start |
@@ -51,7 +51,7 @@ Make **Your Wife** (Steam app 3339420, a Live2D anime desktop companion for Wind
   - cursor gaze;
   - smooth resizing;
   - staying above fullscreen windows.
-- `xwayland-satellite`, `python-gobject`, `gtk4-layer-shell`, `libxtst`, `imagemagick`, `noto-fonts-cjk`
+- `xwayland-satellite`, `python-gobject`, `gtk4-layer-shell`, `libxtst`, `noto-fonts-cjk`
 - Steam + Proton (tested with Proton Experimental 11)
 
 ## Install
@@ -70,7 +70,7 @@ git clone https://github.com/fort1sss/yourwife-linux-niri && cd yourwife-linux-n
 `install.sh`:
 - copies the scripts to `~/.local/bin` and the niri rules to `~/.config/niri/yourwife.kdl` (adding an `include`);
 - installs the game scripts and sets the Wine registry keys;
-- extracts the tray icon.
+- installs the tray icon.
 
 If your niri doesn't have the patch, it drops the rules that need it.
 
@@ -116,4 +116,4 @@ yourwife start|stop|restart|status
 
 - Scripts and configs: MIT.
 - `patches/niri-yourwife.patch` modifies niri and is GPL-3.0-or-later.
-- Your Wife belongs to its developer (HaHaHaGame). This repository contains no game files; the tray icon is extracted from your own copy of the game.
+- Your Wife belongs to its developer (HaHaHaGame). This repository contains no game files.
