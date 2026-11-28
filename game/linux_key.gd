@@ -1503,6 +1503,14 @@ func register_settings_toggle(id: String, uk: String, en: String, getter: Callab
 	_setting_toggles.append({"id": id, "uk": uk, "en": en, "get": getter, "set": setter})
 	_patch_settings()
 
+func unregister_settings_toggle(id: String) -> void:
+	_setting_toggles = _setting_toggles.filter(func(t): return t["id"] != id)
+	if _toggle_rows.has(id):
+		for n in [_toggle_rows[id][1], _toggle_rows[id][3]]:
+			if is_instance_valid(n):
+				n.queue_free()
+		_toggle_rows.erase(id)
+
 #   lk.character_filter = func() -> Array: id героїнь, які показувати в «Виберіть Символ» (порожньо — усі)
 var character_filter: Callable
 

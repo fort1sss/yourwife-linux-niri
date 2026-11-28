@@ -108,7 +108,7 @@ yourwife start|stop|restart|status
 - `lk.register_hotkey(id, "назва", "name", "Mod+Ctrl+M", callable)` — пункт у «Гарячих клавішах» (меню й налаштування гри) і біндинг niri; натискання викликає `callable`
 - `lk.pet_clicked` — сигнал одинарного кліку по героїні (не подвійного й не перетягування)
 - `lk.register_menu_item(id, "назва", "name", callable)` / `unregister_menu_item(id)` — пункт головного меню героїні
-- `lk.register_settings_toggle(id, "назва", "name", getter, setter)` — перемикач у вікні «Налаштування» (вигляд як у «Запускати разом із системою»)
+- `lk.register_settings_toggle(id, "назва", "name", getter, setter)` / `unregister_settings_toggle(id)` — перемикач у вікні «Налаштування» (вигляд як у «Запускати разом із системою»)
 - `lk.character_filter = func() -> Array` — які героїні показувати в «Виберіть Символ» (порожньо — усі); `lk.character_ids()`
 - `lk.unregister_hotkey(id)` — прибрати клавішу мода (з меню, налаштувань і niri)
 - `lk.menu_box()`, `lk.menu_color()`, `lk.theme_accent()`, `lk.theme_scheme()`, `lk._noto_font()` — тема й шрифти меню
