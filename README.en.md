@@ -107,6 +107,18 @@ yourwife autostart on|off     start with the session
 yourwife start|stop|restart|status
 ```
 
+## Mods
+
+The adaptation can load mods. A mod is a folder `user://mods/<name>/` with a `mod.gd` (`extends Node`). The mod gets the adaptation as `lk` and can use:
+
+- `lk.register_hotkey(id, "назва", "name", "Mod+Ctrl+M", callable)` adds an entry to Hotkeys (menu and game settings) plus a niri bind, which calls `callable`.
+- `lk.pet_clicked` is a signal for a single click on the character (not a double-click or a drag).
+- `lk.menu_box()`, `lk.menu_color()`, `lk.theme_accent()`, `lk.theme_scheme()` and `lk._noto_font()` give the menu's theme and fonts.
+- `yourwife key ID` and `yourwife mod NAME METHOD [ARG]` control a mod from the terminal.
+
+Available mods:
+- **[your-wife-niri-chat](https://github.com/fort1sss/your-wife-niri-chat)** lets you chat with the character through an AI: Claude now, ChatGPT and Gemini later. Click her or press a hotkey to open the chat window; the AI starts in the background together with the game.
+
 ## Limitations
 
 - The game's wallpaper mode doesn't work (on niri the wallpaper is drawn by swaybg/swww).

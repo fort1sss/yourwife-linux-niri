@@ -431,6 +431,22 @@ func _run(line: String) -> void:
 	var cmd := parts[0]
 	var arg := parts[1] if parts.size() > 1 else ""
 	match cmd:
+		"mod":
+			# yourwife mod НАЗВА МЕТОД [АРГУМЕНТ] — викликати метод мода (для тестів і скриптів)
+			var mp := arg.split(" ", false, 2)
+			var mn: Node = get_node_or_null("Mod_" + (mp[0] if mp.size() > 0 else ""))
+			if mn and mp.size() > 1 and mn.has_method(mp[1]):
+				var r = mn.call(mp[1], mp[2]) if mp.size() > 2 else mn.call(mp[1])
+				_say("ok " + str(r))
+			else:
+				_say("no such mod/method")
+		"key":
+			var cb = _hotkey_cbs.get(arg)
+			if cb is Callable and cb.is_valid():
+				cb.call()
+				_say("ok key " + arg)
+			else:
+				_say("no hotkey " + arg)
 		"char":
 			_switch_character(pet, arg)
 		"size":
@@ -1266,6 +1282,7 @@ func _linux_ui_setup() -> void:
 	get_tree().root.window_input.connect(_on_root_click)
 	_patch_settings()
 	_restyle_all()
+	_load_mods.call_deferred()
 
 # ───────────── Швидке контекстне меню ─────────────
 # Ігрове вікно меню (PetMenuWindow) при розкладці багато разів створює SystemFont на кожен пункт —
@@ -1284,6 +1301,64 @@ var _keys_menu: PopupMenu
 var _keys := {"hide": "Mod+Ctrl+Y", "menu": ""}
 var _locked := false
 const KEYS_FILE := "user://linux_keys.json"
+
+# ───────────── Точка підключення модів ─────────────
+# Мод — тека user://mods/<назва>/ з mod.gd (extends Node). Його вузол додається сюди дочірнім,
+# у змінну `lk` (якщо вона є) кладеться цей скрипт. Мод може:
+#   lk.register_hotkey(id, "назва", "name", "Mod+Ctrl+T", callable) — пункт у «Гарячих клавішах»
+#     (меню й налаштування гри) + біндинг niri; натискання викликає callable
+#   lk.pet_clicked.connect(callable(pos)) — одинарний клік по героїні (не подвійний, не перетягування)
+signal pet_clicked(pos: Vector2)
+const KEYS_META := "user://linux_keys_meta.json"
+var _hotkey_defs := [
+	{"id": "hide", "uk": "Приховати/Показати персонажа", "en": "Hide/Show character"},
+	{"id": "menu", "uk": "Відкрити меню", "en": "Open menu"},
+]
+var _hotkey_cbs := {}
+
+func hotkey_ids() -> Array:
+	return _hotkey_defs.map(func(d): return d["id"])
+
+func hotkey_label(id: String) -> String:
+	for d in _hotkey_defs:
+		if d["id"] == id:
+			return _t(d["uk"], d["en"])
+	return id
+
+func register_hotkey(id: String, uk: String, en: String, default_combo: String, cb: Callable) -> void:
+	if not hotkey_ids().has(id):
+		_hotkey_defs.append({"id": id, "uk": uk, "en": en})
+	_hotkey_cbs[id] = cb
+	if not _keys.has(id):
+		_keys[id] = default_combo
+		_save_keys()
+	# назви для підказки niri (Mod+Shift+/) — yw-gaze бере їх звідси
+	var meta := {}
+	for d in _hotkey_defs:
+		meta[d["id"]] = "Your Wife: " + d["uk"]
+	var f := FileAccess.open(KEYS_META, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(meta))
+		f.close()
+	_patch_settings()
+
+func _load_mods() -> void:
+	var root := DirAccess.open("user://mods")
+	if root == null:
+		return
+	for dir in root.get_directories():
+		var path := "user://mods/%s/mod.gd" % dir
+		if not FileAccess.file_exists(path):
+			continue
+		var scr = load(path)
+		if scr == null:
+			push_warning("mod %s: script failed to load" % dir)
+			continue
+		var node: Node = scr.new()
+		node.name = "Mod_" + dir
+		if "lk" in node:
+			node.set("lk", self)
+		add_child(node)
 
 func _load_keys() -> void:
 	if FileAccess.file_exists(KEYS_FILE):
@@ -1391,16 +1466,33 @@ func _apply_lock() -> void:
 
 var _last_click_ms := 0
 var _last_click_pos := Vector2(-999, -999)
+var _press_ms := 0
+var _press_pos := Vector2.ZERO
+var _click_gen := 0
 func _on_root_click(e: InputEvent) -> void:
-	if not (e is InputEventMouseButton) or e.button_index != MOUSE_BUTTON_LEFT or not e.pressed:
+	if not (e is InputEventMouseButton) or e.button_index != MOUSE_BUTTON_LEFT:
 		return
 	var now := Time.get_ticks_msec()
+	if not e.pressed:
+		# відпустили: короткий клік без руху — кандидат в одинарний клік, якщо за 380 мс не буде другого
+		if now - _press_ms < 350 and e.position.distance_to(_press_pos) < 6 and _last_click_ms != 0:
+			_click_gen += 1
+			_emit_single_click(_click_gen, e.position)
+		return
+	_press_ms = now
+	_press_pos = e.position
 	if now - _last_click_ms < 380 and e.position.distance_to(_last_click_pos) < 8:
 		_last_click_ms = 0
+		_click_gen += 1          # скасувати одинарний клік, що чекає
 		toggle_lock()
 	else:
 		_last_click_ms = now
 		_last_click_pos = e.position
+
+func _emit_single_click(gen: int, pos: Vector2) -> void:
+	await get_tree().create_timer(0.38).timeout
+	if gen == _click_gen:
+		pet_clicked.emit(pos)
 func show_native_menu(source: PopupMenu, _point) -> void:
 	_patch_context_menu(source)
 	if _menu_win == null and FileAccess.file_exists("user://linux_menu.gd"):
@@ -1427,6 +1519,17 @@ func menu_color(what: String) -> Color:
 			"second": Color("#b48a9b"), "line": Color("#f0d3dd")}.get(what, Color.WHITE)
 	return {"text": sc.text, "hover_text": acc.lightened(0.35), "dim": sc.dim,
 		"second": sec, "line": sec.darkened(0.35)}.get(what, Color.WHITE)
+
+# для модів: кольори поточної теми меню
+func theme_accent() -> Color:
+	return PALETTE[_theme.accent][2]
+
+func theme_scheme() -> String:
+	return str(_theme.scheme)
+
+func theme_panel_color() -> Color:
+	var sc := _scheme_colors()
+	return Color("#f6edf1") if sc.is_empty() else sc.panel
 
 func menu_box(what: String) -> StyleBox:
 	var key := "%s|%d|%d" % [_theme.scheme, _theme.accent, _theme.second]
@@ -1755,10 +1858,14 @@ func _settings_fit(pet: Node) -> void:
 		heading.custom_minimum_size.x = 1
 		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var anchor: Control = pet._autostart_label.get_parent() if pet._autostart_label else null
-	if anchor and _key_rows.is_empty():
+	if anchor:
 		var box := anchor.get_parent()
 		var at := anchor.get_index() + 1
-		for k in ["menu", "hide"]:
+		for k0 in _key_rows:
+			at = maxi(at, (_key_rows[k0][0] as Control).get_parent().get_index() + 1)
+		for k in hotkey_ids():
+			if _key_rows.has(k):
+				continue
 			var sep := HSeparator.new()
 			box.add_child(sep)
 			box.move_child(sep, at)
@@ -1780,7 +1887,7 @@ func _settings_fit(pet: Node) -> void:
 	for k in _key_rows:
 		var lbl: Label = _key_rows[k][0]
 		var btn: Button = _key_rows[k][1]
-		lbl.text = _t("Відкрити меню клавішами", "Open menu with keys") if k == "menu" else _t("Приховати/Показати персонажа", "Hide/Show character")
+		lbl.text = _t("Відкрити меню клавішами", "Open menu with keys") if k == "menu" else hotkey_label(k)
 		btn.text = pretty_key(get_hotkey(k))
 	if w.visible:
 		_fit_window.call_deferred(w)

@@ -161,11 +161,20 @@ def apply_keys():
         return
     yw = os.path.join(os.path.dirname(os.path.realpath(__file__)), "yourwife")
     lines = ["// Згенеровано yw-gaze з налаштувань Your Wife (linux_keys.json). Не редагуй вручну.", "binds {"]
-    acts = {"hide": ("Your Wife: приховати/показати", "togglehide"), "menu": ("Your Wife: меню", "menu")}
+    acts = {"hide": ("Your Wife: приховати/показати", ["togglehide"]), "menu": ("Your Wife: меню", ["menu"])}
+    # клавіші, які зареєстрували моди (lk.register_hotkey) — команда «yourwife key ID», назва з linux_keys_meta.json
+    try:
+        meta = json.load(open(os.path.join(os.path.dirname(KEYS_FILE), "linux_keys_meta.json")))
+    except (OSError, ValueError):
+        meta = {}
+    for k in keys:
+        if k not in acts:
+            acts[k] = (str(meta.get(k, "Your Wife: " + k)).replace('"', "'"), ["key", k])
     for k, (title, cmd) in acts.items():
         combo = str(keys.get(k, "")).strip()
         if combo:
-            lines.append(f'    {combo} hotkey-overlay-title="{title}" {{ spawn "{yw}" "{cmd}"; }}')
+            args = " ".join(f'"{a}"' for a in cmd)
+            lines.append(f'    {combo} hotkey-overlay-title="{title}" {{ spawn "{yw}" {args}; }}')
     lines.append("}")
     new = "\n".join(lines) + "\n"
     old = open(KEYS_KDL).read() if os.path.exists(KEYS_KDL) else None

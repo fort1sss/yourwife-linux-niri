@@ -12,6 +12,7 @@
 #   yourwife theme light|dark|black [ОСН ДРУГ] — вигляд меню (кольори 0..7, див. меню «Вигляд меню»)
 #   yourwife autostart on|off   — запускати разом із системою (як у налаштуваннях гри)
 #   yourwife menu | settings | workshop | help — відкрити вікна гри
+#   yourwife key ID             — дія гарячої клавіші з мода (напр. key chat)
 #   yourwife emotions           — емоції й анімації поточної моделі
 #   yourwife expr НАЗВА         — показати емоцію (напр. Happy)
 #   yourwife motion ГРУПА [N]   — програти анімацію
@@ -78,6 +79,8 @@ PY
   autostart) if [ "$2" = off ]; then rm -f "$D/linux_autostart"; echo "автозапуск вимкнено"
              else echo 1 > "$D/linux_autostart"; echo "автозапуск увімкнено"; fi ;;
   menu)  need_game; send gamemenu ;;
+  key)   need_game; send key "$2" ;;
+  mod)   need_game; send mod "${*:2}" ;;     # yourwife mod НАЗВА МЕТОД [АРГУМЕНТ]      # гаряча клавіша, яку зареєстрував мод (див. linux_keys.json)
   settings|workshop|help) need_game; send "$1" ;;
   emotions) need_game; send list-expr ;;
   expr)  need_game; send expr "${*:2}" ;;

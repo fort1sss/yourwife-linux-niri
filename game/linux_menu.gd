@@ -452,9 +452,9 @@ func _resize_later() -> void:
 # «Гарячі клавіші»: поля для зміни клавіш (клік → натисни комбінацію; Esc — скасувати, Backspace — прибрати)
 func _fill_keys() -> void:
 	_clear(_sub_box)
-	for k in ["hide", "menu"]:
+	for k in lk.hotkey_ids():
 		var l := Label.new()
-		l.text = lk._t("Приховати/Показати персонажа", "Hide/Show character") if k == "hide" else lk._t("Відкрити меню", "Open menu")
+		l.text = lk.hotkey_label(k)
 		l.add_theme_font_override("font", lk._noto_font(400))
 		l.add_theme_font_size_override("font_size", FONT_SIZE - 2)
 		l.add_theme_color_override("font_color", lk.menu_color("second"))
