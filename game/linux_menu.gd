@@ -116,7 +116,31 @@ func _fill(box: VBoxContainer, menu: PopupMenu, is_main: bool) -> void:
 			if not menu.is_item_separator(j):
 				mw = maxf(mw, f.get_string_size(menu.get_item_text(j), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x)
 		_main_w = clampi(int(mw) + 80, MAIN_W, 760)
+	# мод може обмежити список героїнь (lk.character_filter): ховаємо інші й порожні заголовки груп
+	var hide := {}
+	if str(menu.name) == "CharacterMenu" and lk.character_filter.is_valid():
+		var allowed: Array = lk.character_filter.call()
+		if not allowed.is_empty():
+			var ids: Array = lk.character_ids()
+			var head := -1
+			var any_in_group := false
+			for j in menu.item_count:
+				if menu.is_item_separator(j):
+					if head >= 0 and not any_in_group:
+						hide[head] = true
+					head = j
+					any_in_group = false
+					continue
+				var cid := str(ids[menu.get_item_id(j)]) if menu.get_item_id(j) < ids.size() else ""
+				if not allowed.has(cid):
+					hide[j] = true
+				else:
+					any_in_group = true
+			if head >= 0 and not any_in_group:
+				hide[head] = true
 	for i in menu.item_count:
+		if hide.has(i):
+			continue
 		if menu.is_item_separator(i):
 			var txt := menu.get_item_text(i)
 			if txt != "":
@@ -384,6 +408,8 @@ func _highlight_main(i: int) -> void:
 func _activate(menu: PopupMenu, i: int) -> void:
 	var id := menu.get_item_id(i)
 	close()
+	if menu == _source and lk.run_menu_item(id):     # пункти з модів
+		return
 	if menu == _source and id == 10:
 		lk.toggle_hide()
 		return

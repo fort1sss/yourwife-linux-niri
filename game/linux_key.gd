@@ -1342,6 +1342,55 @@ func register_hotkey(id: String, uk: String, en: String, default_combo: String, 
 		f.close()
 	_patch_settings()
 
+func unregister_hotkey(id: String) -> void:
+	_hotkey_defs = _hotkey_defs.filter(func(d): return d["id"] != id)
+	_hotkey_cbs.erase(id)
+	if _keys.has(id):
+		_keys.erase(id)
+		_save_keys()
+	if _key_rows.has(id):
+		for n in _key_rows[id][2]:
+			if is_instance_valid(n):
+				n.queue_free()
+		_key_rows.erase(id)
+
+#   lk.register_menu_item(id, "назва", "name", callable) — пункт головного меню героїні (id 9200+)
+var _menu_items := []
+var _menu_item_ids := {}
+func register_menu_item(id: int, uk: String, en: String, cb: Callable) -> void:
+	unregister_menu_item(id)
+	_menu_items.append({"id": id, "uk": uk, "en": en, "cb": cb})
+	_menu_item_ids[id] = true
+
+func unregister_menu_item(id: int) -> void:
+	_menu_items = _menu_items.filter(func(m): return m["id"] != id)
+
+func run_menu_item(id: int) -> bool:
+	for m in _menu_items:
+		if m["id"] == id:
+			(m["cb"] as Callable).call()
+			return true
+	return false
+
+#   lk.register_settings_toggle(id, "назва", "name", getter, setter) — перемикач у вікні «Налаштування»
+var _setting_toggles := []
+var _toggle_rows := {}
+func register_settings_toggle(id: String, uk: String, en: String, getter: Callable, setter: Callable) -> void:
+	_setting_toggles = _setting_toggles.filter(func(t): return t["id"] != id)
+	_setting_toggles.append({"id": id, "uk": uk, "en": en, "get": getter, "set": setter})
+	_patch_settings()
+
+#   lk.character_filter = func() -> Array: id героїнь, які показувати в «Виберіть Символ» (порожньо — усі)
+var character_filter: Callable
+
+func character_ids() -> Array:
+	var pet := _pet()
+	var ids := []
+	if pet and pet.has_method("_all_characters"):
+		for c in pet._all_characters():
+			ids.append(str(c.get("id")))
+	return ids
+
 func _load_mods() -> void:
 	var root := DirAccess.open("user://mods")
 	if root == null:
@@ -1711,7 +1760,7 @@ func _patch_context_menu(cm: PopupMenu) -> void:
 	if il >= 0:
 		cm.set_item_text(il, _t("Заблокувати/Розблокувати персонажа [Подвійний клік по персонажу]",
 			"Lock/Unlock character [Double-click the character]"))
-	for id in [9101, 9102, 9103, 9104, 9105]:
+	for id in [9101, 9102, 9103, 9104, 9105] + _menu_item_ids.keys():
 		var i := cm.get_item_index(id)
 		while i >= 0:
 			cm.remove_item(i)
@@ -1738,6 +1787,10 @@ func _patch_context_menu(cm: PopupMenu) -> void:
 	_keys_menu.add_item("keys", 0)          # вміст малює linux_menu.gd (поля для зміни клавіш)
 	cm.add_submenu_node_item(_t("Гарячі клавіші", "Hotkeys"), _keys_menu, 9105)
 	cm.set_item_index(cm.get_item_index(9105), pos)
+	for m in _menu_items:                    # пункти з модів — одразу після «Гарячих клавіш»
+		pos += 1
+		cm.add_item(_t(m["uk"], m["en"]), m["id"])
+		cm.set_item_index(cm.get_item_index(m["id"]), pos)
 
 func _fill_size_menu() -> void:
 	_size_menu.clear()
@@ -1883,7 +1936,42 @@ func _settings_fit(pet: Node) -> void:
 			box.add_child(row)
 			box.move_child(row, at)
 			at += 1
-			_key_rows[k] = [lbl, btn]
+			_key_rows[k] = [lbl, btn, [sep, row]]
+	if anchor:
+		# перемикачі з модів — копія рядка «Запускати разом із системою» (той самий вигляд)
+		var tbox := anchor.get_parent()
+		for t in _setting_toggles:
+			if _toggle_rows.has(t["id"]):
+				continue
+			var at2 := anchor.get_index() + 1
+			for r in _toggle_rows.values():
+				at2 = maxi(at2, (r[1] as Control).get_index() + 1)
+			var sep2 := HSeparator.new()
+			tbox.add_child(sep2)
+			tbox.move_child(sep2, at2)
+			var row2: Control = anchor.duplicate(14)    # без сигналів оригіналу
+			tbox.add_child(row2)
+			tbox.move_child(row2, at2 + 1)
+			var tl: Label = null
+			var tb: BaseButton = null
+			for c in row2.get_children():
+				if c is Label and tl == null:
+					tl = c
+				elif c is BaseButton and tb == null:
+					tb = c
+			if tl == null or tb == null:
+				continue
+			var tid: String = t["id"]
+			tb.toggled.connect(func(on: bool):
+				for t2 in _setting_toggles:
+					if t2["id"] == tid:
+						(t2["set"] as Callable).call(on))
+			_toggle_rows[tid] = [tl, row2, tb, sep2]
+	for t in _setting_toggles:
+		if _toggle_rows.has(t["id"]):
+			var r: Array = _toggle_rows[t["id"]]
+			(r[0] as Label).text = _t(t["uk"], t["en"])
+			(r[2] as BaseButton).set_pressed_no_signal(bool((t["get"] as Callable).call()))
 	for k in _key_rows:
 		var lbl: Label = _key_rows[k][0]
 		var btn: Button = _key_rows[k][1]
