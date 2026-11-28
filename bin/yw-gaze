@@ -216,6 +216,38 @@ def apply_window_size(fname):
         s.close()
 
 
+_wanted_cache = {}
+
+
+def sync_window_sizes(wins, main_id):
+    """Кожне вікно гри (крім героїні) — того розміру, який гра просила (linux_winsize_<hash>.txt).
+    Файл змінюється лише коли змінюється бажаний розмір; а вікно, відкрите вдруге, X створює зі старим
+    (меншим) розміром — гра малювала 788 px у вікні 640 px: картинка стискалась, а кліки йшли 1:1
+    (чим нижче кнопка, тим більший зсув). Тому звіряємо при кожному скануванні вікон."""
+    d = os.path.dirname(SIZE_FILE)
+    try:
+        names = [f for f in os.listdir(d) if f.startswith("linux_winsize_")]
+    except OSError:
+        return
+    want = {}
+    for f in names:
+        path = os.path.join(d, f)
+        try:
+            mt = os.path.getmtime(path)
+            if _wanted_cache.get(f, (None,))[0] != mt:
+                parts = open(path).read().split(" ", 2)
+                _wanted_cache[f] = (mt, int(parts[0]), int(parts[1]), parts[2].strip())
+            _, w, h, title = _wanted_cache[f]
+            want[title] = (w, h)
+        except (OSError, ValueError, IndexError):
+            continue
+    for x in wins:
+        if x["app_id"] != APP or x["id"] == main_id or not x["title"] or x["title"] not in want:
+            continue
+        if tuple(x["layout"]["window_size"]) != want[x["title"]]:
+            apply_window_size(next(f for f in names if _wanted_cache.get(f, (0, 0, 0, ""))[3] == x["title"]))
+
+
 def size_watcher():
     """Окремий потік: inotify на теку гри — реагуємо на запис linux_winsize.txt одразу."""
     import threading
@@ -380,6 +412,8 @@ def main():
             # не шлемо синтетичний рух — інакше Wine бачить дві позиції курсора і підсвітка в меню скаче
             others = [rect(w) for w in wins if xpid and w["pid"] == xpid and w["id"] != game["id"]
                       and w["workspace_id"] in active]
+            if game:
+                sync_window_sizes(wins, game["id"])
             menu_open = any(w["pid"] == xpid and w["app_id"] == APP and not w["title"]
                             and tuple(w["layout"]["window_size"]) != (160, 20) for w in wins) if xpid else False
         if not game:
