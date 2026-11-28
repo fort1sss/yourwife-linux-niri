@@ -89,34 +89,20 @@ func _fit_to_actual() -> void:
 #    файлами linux_winsize_<hash>.txt. Пишемо туди справжній розмір кожного вікна щоразу, як він
 #    змінюється (вікно, відкрите вдруге, гра повертала до 640 px, а файл лишався зі старими 788 —
 #    картинка стискалась, кліки зсувались). «Налаштування» ще й підганяємо під вміст.
-# 2) Миша. Wine вважає, що всі вікна гри стоять у (0,0) одне на одному, і подію миші віддає верхньому
-#    своєму вікну в цій точці — тож «Налаштування» ловили наведення й кліки й над героїнею. yw-gaze пише
-#    в linux_hover.txt, над яким вікном справжній курсор; решта вікон гри стають прозорими для миші.
-const HOVER_FILE := "user://linux_hover.txt"
+# 2) Позиція. Під XWayland кожне X-вікно гри стоїть у (0,0), а Wine рахує координати миші від того місця,
+#    де, на його думку, стоїть вікно (гра ставить «Налаштування» по центру — кліки зсувались). Тримаємо (0,0).
+# (Миша: щоб вікна, що лежать у X одне на одному, не ловили чужі події, yw-gaze вимикає область
+#  введення всім вікнам гри, крім того, над яким справжній курсор.)
 var _sync_t := 0
-var _hover := "__none__"
 
 func _sync_windows() -> void:
 	_sync_t += 1
-	var t := _hover
-	if FileAccess.file_exists(HOVER_FILE):
-		t = FileAccess.get_file_as_string(HOVER_FILE).strip_edges()
+	if _sync_t % 3 != 0:
+		return
 	var wins: Array = get_tree().root.find_children("*", "Window", true, false)
-	if t != _hover or _sync_t % 3 == 0:
-		_hover = t
-		var root := get_tree().root
-		var pass_root := not (t in ["__main__", "__none__"])
-		if root.mouse_passthrough != pass_root:
-			root.mouse_passthrough = pass_root
-		for w in wins:
-			if w.visible and w.title != "":          # вікна без назви (меню) не чіпаємо
-				# під XWayland кожне X-вікно гри стоїть у (0,0) — і Wine мусить так думати, інакше
-				# він рахує координати миші від уявної позиції (гра ставить вікна по центру)
-				if w.position != Vector2i.ZERO:
-					w.position = Vector2i.ZERO
-				var pt: bool = w.title != t
-				if w.mouse_passthrough != pt:
-					w.mouse_passthrough = pt
+	for w in wins:
+		if w.visible and w.title != "" and w.position != Vector2i.ZERO:
+			w.position = Vector2i.ZERO
 	if _sync_t % 6 != 0:
 		return
 	var pet := _pet()
@@ -130,6 +116,48 @@ func _sync_windows() -> void:
 		if w.size != w.get_meta("lk_rep", Vector2i.ZERO):
 			w.set_meta("lk_rep", w.size)
 			report_window_size(w)
+
+# ───────────── Погляд за курсором ─────────────
+# Гра дивиться туди, де, на думку Wine, курсор. На Wayland Wine курсора не бачить, і yw-gaze раніше слав
+# героїні синтетичний рух миші — але Wine віддавав його вікну під героїнею (вона «прозора для кліків»),
+# тож кнопки «Налаштувань» і чату підсвічувались, коли курсор був деінде. Тепер yw-gaze лише пише
+# в linux_gaze.txt позицію курсора відносно вікна героїні, а погляд ми задаємо самі: ігровий ефект
+# MouseLook вимкнено, працює наш такий самий (ті ж параметри моделі й діапазони).
+const GAZE_FILE := "user://linux_gaze.txt"
+var _look_fx: Node
+var _look_t := Vector2.ZERO
+var _gaze_want := Vector2.ZERO
+var _gaze_raw := ""
+
+func _gaze(delta: float) -> void:
+	var pet := _pet()
+	if pet == null or not FileAccess.file_exists(GAZE_FILE):
+		return
+	var game_fx = pet.get("mouse_look")
+	var model: Node = pet.get_node_or_null("Model")
+	if game_fx == null or model == null or not (model is Node2D):
+		return
+	if game_fx.active:
+		game_fx.active = false
+	if _look_fx == null or not is_instance_valid(_look_fx) or _look_fx.get_parent() != model:
+		_look_fx = ClassDB.instantiate("GDCubismEffectTargetPoint")
+		for prop in ["head_angle_x", "head_angle_y", "head_angle_z", "head_range", "body_angle_x", "body_range",
+				"eyes_ball_x", "eyes_ball_y", "eyes_range"]:
+			_look_fx.set(prop, game_fx.get(prop))
+		model.add_child(_look_fx)
+	var raw := FileAccess.get_file_as_string(GAZE_FILE)
+	if raw != _gaze_raw:
+		_gaze_raw = raw
+		var p := raw.split(" ", false)
+		if p.size() >= 2:
+			var cur := Vector2(p[0].to_float(), p[1].to_float())
+			var anchor: Vector2 = (model as Node2D).get_global_transform_with_canvas() * Vector2(pet.get("_look_anchor_model"))
+			var ws := Vector2(DisplayServer.window_get_size())
+			# діапазони — як у грі: повний поворот приблизно на 0.34 ширини / 0.47 висоти вікна від точки погляду
+			_gaze_want = Vector2(clampf((cur.x - anchor.x) / maxf(ws.x * 0.34, 1.0), -1.0, 1.0),
+				clampf((anchor.y - cur.y) / maxf(ws.y * 0.47, 1.0), -1.0, 1.0))
+	_look_t = _look_t.lerp(_gaze_want, 1.0 - exp(-8.0 * delta))
+	_look_fx.set_target(_look_t)
 
 # Той самий масштаб гра ігнорує, тож спершу трохи інший (+0.1%), а за 0.3 с — справжній.
 var _fit_marks := [[3000, 1.001], [3300, 1.0], [8000, 1.001], [8300, 1.0]]
@@ -157,6 +185,7 @@ func _process(delta: float) -> void:
 	_last_tick = now
 	_report_size()
 	_sync_windows()
+	_gaze(delta)
 	_guard_scale()
 	_startup_fit()
 	_watch_model_expr(delta)

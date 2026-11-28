@@ -150,6 +150,7 @@ def apply_size():
 
 KEYS_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_keys.json")
 HOVER_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_hover.txt")
+GAZE_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_gaze.txt")
 KEYS_KDL = os.path.expanduser("~/.config/niri/yourwife-keys.kdl")
 
 
@@ -308,6 +309,34 @@ def x_game_window(d, w, h):
     return None
 
 
+XEXT = C.cdll.LoadLibrary(ctypes.util.find_library("Xext"))
+_empty_input = {}          # X-вікно -> чи зараз у нього порожня область введення
+
+
+def set_input(d, w, empty):
+    """Область введення X-вікна (X Shape, ShapeInput): порожня — X не віддає йому подій миші,
+    вони йдуть вікну під ним. Повна — звичайна (прибираємо форму)."""
+    if _empty_input.get(w) == empty:
+        return
+    if empty:
+        XEXT.XShapeCombineRectangles(C.c_void_p(d), C.c_ulong(w), 2, 0, 0, None, 0, 0, 0)  # ShapeInput, ShapeSet
+    else:
+        XEXT.XShapeCombineMask(C.c_void_p(d), C.c_ulong(w), 2, 0, 0, C.c_ulong(0), 0)      # без форми = все вікно
+    _empty_input[w] = empty
+
+
+def route_input(d, hero, target):
+    """Під XWayland усі X-вікна гри лежать у (0,0) одне на одному, і X віддає подію верхньому вікну, чия
+    область введення містить точку. Тож «Налаштування» ловили кліки й наведення там, де героїня прозора
+    чи нижче за них у стосі, — «подвійні координати». Подію має отримувати лише вікно під справжнім
+    курсором: решті вікон гри (крім героїні — її форму задає сама гра) область введення вимикаємо."""
+    for w in x_children(d):
+        if w == hero or not x_viewable(d, w) or x_size(d, w) in ((1, 1), (160, 20)):
+            continue
+        set_input(d, w, w != target)
+    X.XFlush(C.c_void_p(d))
+
+
 def x_top(d):
     """Верхнє показане X-вікно гри (смужку трею й службові 1x1 пропускаємо)."""
     for xw in x_children(d)[::-1]:
@@ -365,6 +394,7 @@ def main():
     game, others, last_scan, last = None, [], 0.0, None
     last_cur, moved_at = None, 0.0
     last_hover = None
+    last_target, last_route = -1, 0.0
     other_titles = []
     while True:
         now = time.monotonic()
@@ -435,18 +465,29 @@ def main():
                 pass
         # Перевіряємо щоразу, а не лише при переході курсора: нове вікно гри (чат, налаштування…) з'являється
         # нагорі X-стосу й перехоплювало б кліки, навіть коли курсор над героїнею.
+        target = None
         if hov:
             target = xwin if hov[0] == "game" else x_game_window(d, hov[1], hov[2])
             if target and x_top(d) != target:
                 X.XRaiseWindow(C.c_void_p(d), C.c_ulong(target))
                 X.XFlush(C.c_void_p(d))
+        # перевіряємо, коли змінилось вікно під курсором, і раз на 0.3 с (нові вікна гри)
+        if target != last_target or now - last_route > 0.3:
+            route_input(d, xwin, target)
+            last_target, last_route = target, now
         was_over = hov
-        # меню гри відкрите або курсор над іншим вікном гри — не втручаємося в курсор Wine
-        if g and not menu_open and not (hov and hov[0] == "other"):
-            p = fit(cx - g[0], cy - g[1], g[2], g[3], sw, sh)
+        # погляд: позиція курсора відносно вікна героїні — гра сама повертає за нею голову й очі
+        # (синтетичний рух миші у Wine більше не шлемо: Wine віддавав його вікну під героїнею)
+        if g:
+            p = (int(cx - g[0]), int(cy - g[1]))
             if p != last:
-                send_motion(d, xwin, p[0], p[1])
                 last = p
+                try:
+                    with open(GAZE_FILE + ".tmp", "w") as f:
+                        f.write(f"{p[0]} {p[1]}")
+                    os.replace(GAZE_FILE + ".tmp", GAZE_FILE)
+                except OSError:
+                    pass
         # курсор стоїть — рідше питаємо niri (менше навантаження), щойно рушив — знову HZ разів/с
         time.sleep(1 / IDLE_HZ if now - moved_at > IDLE_AFTER else 1 / HZ)
 
