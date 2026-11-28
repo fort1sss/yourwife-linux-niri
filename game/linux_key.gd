@@ -159,6 +159,51 @@ func _gaze(delta: float) -> void:
 	_look_t = _look_t.lerp(_gaze_want, 1.0 - exp(-8.0 * delta))
 	_look_fx.set_target(_look_t)
 
+# ───────────── Клікабельність героїні за справжнім курсором ─────────────
+# Вікно героїні «прозоре для кліків», крім її пікселів: так робить нативний модуль гри за альфа-маскою
+# і курсором Wine. На Wayland Wine справжнього курсора не бачить, а рух, який йому шле yw-gaze, Wine
+# віддавав вікну під героїнею (усі вікна гри для нього в (0,0)), — звідси «подвійні координати».
+# Тож «чи курсор над пікселями героїні» рахуємо тут — за справжнім курсором (linux_gaze.txt) і тією ж
+# маскою, яку гра малює для модуля (MouseHitMask), — і пишемо в linux_over.txt: yw-gaze дає Wine курсор
+# лише тоді, а інакше тримає його в куті екрана, де немає вікон гри.
+const OVER_FILE := "user://linux_over.txt"
+var _mask_img: Image
+var _mask_t := 0
+var _over := false
+var _over_written := ""
+
+func cursor_over_character() -> bool:
+	var pet := _pet()
+	if pet == null:
+		return false
+	var now := Time.get_ticks_msec()
+	if _mask_img == null or now - _mask_t > 400:
+		_mask_t = now
+		var vp = pet.get("_hit_viewport")
+		if vp is SubViewport:
+			var img: Image = (vp as SubViewport).get_texture().get_image()
+			if img and not img.is_empty():
+				_mask_img = img
+	var p := _gaze_raw.split(" ", false)
+	if _mask_img == null or p.size() < 2:
+		return false
+	var ws := Vector2(DisplayServer.window_get_size())
+	var x := int(p[0].to_float() * _mask_img.get_width() / maxf(ws.x, 1.0))
+	var y := int(p[1].to_float() * _mask_img.get_height() / maxf(ws.y, 1.0))
+	if x < 0 or y < 0 or x >= _mask_img.get_width() or y >= _mask_img.get_height():
+		return false
+	return _mask_img.get_pixel(x, y).a > 0.1
+
+func _update_over() -> void:
+	_over = cursor_over_character()
+	var v := "1" if _over else "0"
+	if v != _over_written:
+		_over_written = v
+		var f := FileAccess.open(OVER_FILE, FileAccess.WRITE)
+		if f:
+			f.store_string(v)
+			f.close()
+
 # Той самий масштаб гра ігнорує, тож спершу трохи інший (+0.1%), а за 0.3 с — справжній.
 var _fit_marks := [[3000, 1.001], [3300, 1.0], [8000, 1.001], [8300, 1.0]]
 var _fit_base := -1.0
@@ -186,6 +231,7 @@ func _process(delta: float) -> void:
 	_report_size()
 	_sync_windows()
 	_gaze(delta)
+	_update_over()
 	_guard_scale()
 	_startup_fit()
 	_watch_model_expr(delta)

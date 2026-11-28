@@ -151,6 +151,7 @@ def apply_size():
 KEYS_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_keys.json")
 HOVER_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_hover.txt")
 GAZE_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_gaze.txt")
+OVER_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_over.txt")
 KEYS_KDL = os.path.expanduser("~/.config/niri/yourwife-keys.kdl")
 
 
@@ -477,12 +478,16 @@ def main():
             route_input(d, xwin, target)
             last_target, last_route = target, now
         was_over = hov
-        # Курсор для Wine. Гра робить героїню клікабельною лише тоді, коли курсор Wine над її пікселями
-        # (інакше вікно «прозоре для кліків») — тож Wine мусить знати курсор, коли він над героїнею.
-        # Деінде курсор Wine «паркуємо» в кутку екрана, де немає вікон гри: інакше Wine віддавав рух
-        # вікну, що лежить під героїнею в (0,0) (налаштування, чат), і там підсвічувались кнопки.
+        # Курсор для Wine. Гра робить героїню клікабельною, коли курсор Wine над її пікселями. Чи справжній
+        # курсор над ними, рахує сама гра (linux_key.gd → linux_over.txt, за маскою героїні): тоді даємо Wine
+        # курсор, а інакше «паркуємо» його в кутку екрана без вікон гри — щоб Wine не віддавав рух вікнам,
+        # які лежать під героїнею в (0,0) (налаштування, чат).
         if xwin and g:
-            wp = (int(cx - g[0]), int(cy - g[1])) if hov and hov[0] == "game" else (sw - 2, sh - 2)
+            try:
+                over = open(OVER_FILE).read().strip() == "1"
+            except OSError:
+                over = False
+            wp = (int(cx - g[0]), int(cy - g[1])) if over and hov and hov[0] == "game" else (sw - 2, sh - 2)
             if wp != last_wine:
                 send_motion(d, xwin, wp[0], wp[1])
                 last_wine = wp
