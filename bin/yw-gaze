@@ -287,10 +287,30 @@ def x_size(d, w):
     return wd.value, h.value
 
 
+def x_viewable(d, w):
+    """Чи X-вікно зараз показане (map_state == IsViewable). Сховані вікна гри теж лишаються в дереві."""
+    a = (C.c_byte * 256)()                                       # XWindowAttributes
+    if not X.XGetWindowAttributes(C.c_void_p(d), C.c_ulong(w), a):
+        return False
+    return C.c_int.from_address(C.addressof(a) + 92).value == 2  # map_state
+
+
 def x_game_window(d, w, h):
-    """X-вікно гри: верхнє вікно того ж розміру, що й вікно героїні в niri."""
-    for xw in x_children(d):
+    """X-вікно гри того ж розміру, що й вікно в niri: спершу показані, від верхнього до нижнього."""
+    kids = x_children(d)[::-1]
+    for xw in kids:
+        if x_size(d, xw) == (w, h) and x_viewable(d, xw):
+            return xw
+    for xw in kids:
         if x_size(d, xw) == (w, h):
+            return xw
+    return None
+
+
+def x_top(d):
+    """Верхнє показане X-вікно гри (смужку трею й службові 1x1 пропускаємо)."""
+    for xw in x_children(d)[::-1]:
+        if x_viewable(d, xw) and x_size(d, xw) not in ((1, 1), (160, 20)):
             return xw
     return None
 
@@ -346,7 +366,7 @@ def main():
     while True:
         now = time.monotonic()
         idle = now - moved_at > IDLE_AFTER
-        if now - last_scan > (0.1 if menu_open else 1.5 if idle else 0.4):
+        if now - last_scan > (0.1 if menu_open else 0.25):
             last_scan = now
             wins = niri("Windows")["Windows"]
             ws = {w["id"]: w for w in niri("Workspaces")["Workspaces"]}
@@ -395,9 +415,11 @@ def main():
             hov = ("other", r[2], r[3])
         elif g and inside(g, cx, cy):
             hov = ("game", g[2], g[3])
-        if hov and hov != was_over:
+        # Перевіряємо щоразу, а не лише при переході курсора: нове вікно гри (чат, налаштування…) з'являється
+        # нагорі X-стосу й перехоплювало б кліки, навіть коли курсор над героїнею.
+        if hov:
             target = xwin if hov[0] == "game" else x_game_window(d, hov[1], hov[2])
-            if target:
+            if target and x_top(d) != target:
                 X.XRaiseWindow(C.c_void_p(d), C.c_ulong(target))
                 X.XFlush(C.c_void_p(d))
         was_over = hov
