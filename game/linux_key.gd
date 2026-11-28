@@ -84,6 +84,53 @@ func _fit_to_actual() -> void:
 
 # При запуску гра відкриває вікно на весь екран і не завжди зменшує його до героїні: прозоре вікно
 # 1920x1044 перекривало б кліки по всьому екрану. Через 3 і 8 с після старту ще раз задаємо розмір героїні.
+# ───────────── Вікна гри під Wine: розмір і миша ─────────────
+# 1) Розмір. Гра (Godot) сама не може змінити розмір свого X-вікна — це робить yw-gaze через niri за
+#    файлами linux_winsize_<hash>.txt. Пишемо туди справжній розмір кожного вікна щоразу, як він
+#    змінюється (вікно, відкрите вдруге, гра повертала до 640 px, а файл лишався зі старими 788 —
+#    картинка стискалась, кліки зсувались). «Налаштування» ще й підганяємо під вміст.
+# 2) Миша. Wine вважає, що всі вікна гри стоять у (0,0) одне на одному, і подію миші віддає верхньому
+#    своєму вікну в цій точці — тож «Налаштування» ловили наведення й кліки й над героїнею. yw-gaze пише
+#    в linux_hover.txt, над яким вікном справжній курсор; решта вікон гри стають прозорими для миші.
+const HOVER_FILE := "user://linux_hover.txt"
+var _sync_t := 0
+var _hover := "__none__"
+
+func _sync_windows() -> void:
+	_sync_t += 1
+	var t := _hover
+	if FileAccess.file_exists(HOVER_FILE):
+		t = FileAccess.get_file_as_string(HOVER_FILE).strip_edges()
+	var wins: Array = get_tree().root.find_children("*", "Window", true, false)
+	if t != _hover or _sync_t % 3 == 0:
+		_hover = t
+		var root := get_tree().root
+		var pass_root := not (t in ["__main__", "__none__"])
+		if root.mouse_passthrough != pass_root:
+			root.mouse_passthrough = pass_root
+		for w in wins:
+			if w.visible and w.title != "":          # вікна без назви (меню) не чіпаємо
+				# під XWayland кожне X-вікно гри стоїть у (0,0) — і Wine мусить так думати, інакше
+				# він рахує координати миші від уявної позиції (гра ставить вікна по центру)
+				if w.position != Vector2i.ZERO:
+					w.position = Vector2i.ZERO
+				var pt: bool = w.title != t
+				if w.mouse_passthrough != pt:
+					w.mouse_passthrough = pt
+	if _sync_t % 6 != 0:
+		return
+	var pet := _pet()
+	for w in wins:
+		if not w.visible or w.title == "":
+			continue
+		if pet and w == pet.get("_settings_window"):
+			var need := Vector2i(w.get_contents_minimum_size())
+			if w.size.y < need.y - 1 or w.size.x < need.x - 1:
+				w.size = Vector2i(maxi(720, need.x), maxi(need.y, 300))
+		if w.size != w.get_meta("lk_rep", Vector2i.ZERO):
+			w.set_meta("lk_rep", w.size)
+			report_window_size(w)
+
 # Той самий масштаб гра ігнорує, тож спершу трохи інший (+0.1%), а за 0.3 с — справжній.
 var _fit_marks := [[3000, 1.001], [3300, 1.0], [8000, 1.001], [8300, 1.0]]
 var _fit_base := -1.0
@@ -109,6 +156,7 @@ func _process(delta: float) -> void:
 			_spikes.pop_front()
 	_last_tick = now
 	_report_size()
+	_sync_windows()
 	_guard_scale()
 	_startup_fit()
 	_watch_model_expr(delta)

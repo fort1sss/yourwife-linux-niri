@@ -149,6 +149,7 @@ def apply_size():
 
 
 KEYS_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_keys.json")
+HOVER_FILE = os.path.join(os.path.dirname(SIZE_FILE), "linux_hover.txt")
 KEYS_KDL = os.path.expanduser("~/.config/niri/yourwife-keys.kdl")
 
 
@@ -214,38 +215,6 @@ def apply_window_size(fname):
             pass
     finally:
         s.close()
-
-
-_wanted_cache = {}
-
-
-def sync_window_sizes(wins, main_id):
-    """Кожне вікно гри (крім героїні) — того розміру, який гра просила (linux_winsize_<hash>.txt).
-    Файл змінюється лише коли змінюється бажаний розмір; а вікно, відкрите вдруге, X створює зі старим
-    (меншим) розміром — гра малювала 788 px у вікні 640 px: картинка стискалась, а кліки йшли 1:1
-    (чим нижче кнопка, тим більший зсув). Тому звіряємо при кожному скануванні вікон."""
-    d = os.path.dirname(SIZE_FILE)
-    try:
-        names = [f for f in os.listdir(d) if f.startswith("linux_winsize_")]
-    except OSError:
-        return
-    want = {}
-    for f in names:
-        path = os.path.join(d, f)
-        try:
-            mt = os.path.getmtime(path)
-            if _wanted_cache.get(f, (None,))[0] != mt:
-                parts = open(path).read().split(" ", 2)
-                _wanted_cache[f] = (mt, int(parts[0]), int(parts[1]), parts[2].strip())
-            _, w, h, title = _wanted_cache[f]
-            want[title] = (w, h)
-        except (OSError, ValueError, IndexError):
-            continue
-    for x in wins:
-        if x["app_id"] != APP or x["id"] == main_id or not x["title"] or x["title"] not in want:
-            continue
-        if tuple(x["layout"]["window_size"]) != want[x["title"]]:
-            apply_window_size(next(f for f in names if _wanted_cache.get(f, (0, 0, 0, ""))[3] == x["title"]))
 
 
 def size_watcher():
@@ -395,6 +364,8 @@ def main():
     size_watcher()
     game, others, last_scan, last = None, [], 0.0, None
     last_cur, moved_at = None, 0.0
+    last_hover = None
+    other_titles = []
     while True:
         now = time.monotonic()
         idle = now - moved_at > IDLE_AFTER
@@ -410,10 +381,10 @@ def main():
             xpid = game["pid"] if game else None
             # усі інші вікна того ж X-сервера, зокрема меню й налаштування самої гри: поки курсор над ними,
             # не шлемо синтетичний рух — інакше Wine бачить дві позиції курсора і підсвітка в меню скаче
-            others = [rect(w) for w in wins if xpid and w["pid"] == xpid and w["id"] != game["id"]
-                      and w["workspace_id"] in active]
-            if game:
-                sync_window_sizes(wins, game["id"])
+            others_w = [w for w in wins if xpid and w["pid"] == xpid and w["id"] != game["id"]
+                        and w["workspace_id"] in active]
+            others = [rect(w) for w in others_w]
+            other_titles = [w["title"] or "__menu__" for w in others_w]
             menu_open = any(w["pid"] == xpid and w["app_id"] == APP and not w["title"]
                             and tuple(w["layout"]["window_size"]) != (160, 20) for w in wins) if xpid else False
         if not game:
@@ -444,11 +415,24 @@ def main():
         # спершу інші вікна (меню, налаштування гри — вони на екрані ПОВЕРХ героїні), потім героїня;
         # інакше над меню, що перекриває героїню, X віддавав рух миші героїні й кнопки меню «мертвіли»
         hov = None
-        r = next((r for r in others if inside(r, cx, cy)), None)
-        if r:
+        hname = "__none__"
+        ri = next((i for i, r in enumerate(others) if inside(r, cx, cy)), None)
+        if ri is not None:
+            r = others[ri]
             hov = ("other", r[2], r[3])
+            hname = other_titles[ri]
         elif g and inside(g, cx, cy):
             hov = ("game", g[2], g[3])
+            hname = "__main__"
+        # грі — над яким її вікном курсор: решту вона робить прозорими для миші (див. linux_key.gd)
+        if hname != last_hover:
+            last_hover = hname
+            try:
+                with open(HOVER_FILE + ".tmp", "w") as f:
+                    f.write(hname)
+                os.replace(HOVER_FILE + ".tmp", HOVER_FILE)
+            except OSError:
+                pass
         # Перевіряємо щоразу, а не лише при переході курсора: нове вікно гри (чат, налаштування…) з'являється
         # нагорі X-стосу й перехоплювало б кліки, навіть коли курсор над героїнею.
         if hov:
