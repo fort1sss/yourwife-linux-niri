@@ -122,7 +122,7 @@ The adaptation can load mods. A mod is a folder `user://mods/<name>/` with a `mo
 - `yourwife key ID` and `yourwife mod NAME METHOD [ARG]` control a mod from the terminal.
 
 Available mods:
-- **[your-wife-niri-chat](https://github.com/fort1sss/your-wife-niri-chat)** adds an Intelligence (chat system) mode: personas with a personality, memory and growth that you talk to through Claude, ChatGPT or Gemini.
+- **[yourwife-niri-chat](https://github.com/fort1sss/yourwife-niri-chat)** adds an Intelligence (chat system) mode: personas with a personality, memory and growth that you talk to through Claude, ChatGPT or Gemini.
 
 ## Limitations
 

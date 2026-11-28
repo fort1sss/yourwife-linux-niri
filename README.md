@@ -115,7 +115,7 @@ yourwife start|stop|restart|status
 - `yourwife key ID`, `yourwife mod НАЗВА МЕТОД [АРГУМЕНТ]` — керування модом з терміналу
 
 Готові моди:
-- **[your-wife-niri-chat](https://github.com/fort1sss/your-wife-niri-chat)** — режим «Інтелект (Система чатів)»: персонажі з характером, пам'яттю й розвитком, з якими говориш через Claude, ChatGPT або Gemini
+- **[yourwife-niri-chat](https://github.com/fort1sss/yourwife-niri-chat)** — режим «Інтелект (Система чатів)»: персонажі з характером, пам'яттю й розвитком, з якими говориш через Claude, ChatGPT або Gemini
 
 ## Налаштування
 
