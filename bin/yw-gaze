@@ -395,6 +395,7 @@ def main():
     last_cur, moved_at = None, 0.0
     last_hover = None
     last_target, last_route = -1, 0.0
+    last_wine = None
     other_titles = []
     while True:
         now = time.monotonic()
@@ -476,8 +477,16 @@ def main():
             route_input(d, xwin, target)
             last_target, last_route = target, now
         was_over = hov
-        # погляд: позиція курсора відносно вікна героїні — гра сама повертає за нею голову й очі
-        # (синтетичний рух миші у Wine більше не шлемо: Wine віддавав його вікну під героїнею)
+        # Курсор для Wine. Гра робить героїню клікабельною лише тоді, коли курсор Wine над її пікселями
+        # (інакше вікно «прозоре для кліків») — тож Wine мусить знати курсор, коли він над героїнею.
+        # Деінде курсор Wine «паркуємо» в кутку екрана, де немає вікон гри: інакше Wine віддавав рух
+        # вікну, що лежить під героїнею в (0,0) (налаштування, чат), і там підсвічувались кнопки.
+        if xwin and g:
+            wp = (int(cx - g[0]), int(cy - g[1])) if hov and hov[0] == "game" else (sw - 2, sh - 2)
+            if wp != last_wine:
+                send_motion(d, xwin, wp[0], wp[1])
+                last_wine = wp
+        # погляд: позиція курсора відносно вікна героїні — linux_key.gd сам повертає за нею голову й очі
         if g:
             p = (int(cx - g[0]), int(cy - g[1]))
             if p != last:
