@@ -23,7 +23,7 @@ pkgver() {
 
 package() {
     cd yourwife-linux-niri
-    for f in yourwife yw-gaze niri-pin yw-tray yw-menu-catcher; do
+    for f in yourwife yw-run yw-gaze niri-pin yw-tray yw-menu-catcher; do
         install -Dm755 "bin/$f" "$pkgdir/usr/bin/$f"
     done
     local share="$pkgdir/usr/share/yourwife-linux-niri"

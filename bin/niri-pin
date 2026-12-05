@@ -2,7 +2,7 @@
 # Тримає вибрані вікна на тому робочому столі niri, який зараз відкритий:
 # перемкнувся на інший стіл — вікно переїжджає слідом (фокус не забирає).
 # Список програм (app-id, регулярні вирази) — у PINNED нижче.
-# Запуск: niri-pin (з config через spawn-at-startup). Лог: ~/.cache/niri-pin.log
+# Запуск: yw-run разом із грою (параметри запуску в Steam). Лог: ~/.cache/niri-pin.log
 import json, os, re, subprocess
 
 PINNED = [r"^steam_app_3339420$"]          # Your Wife

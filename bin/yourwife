@@ -23,9 +23,8 @@ FILES=("$D/settings.cfg" "$D"/cloud/*/preferences.cfg)
 
 running() { pgrep -f 'YourWife[R]untime.exe' >/dev/null; }
 stop()  { pkill -f 'YourWife[R]untime.exe'; pkill -f 'YourWif[e].exe'; sleep 4; }
-# гра йде на окремому X-сервері :2 — у Steam в параметрах запуску: DISPLAY=:2 %command%
-start() { [ -e /tmp/.X11-unix/X2 ] || { setsid xwayland-satellite :2 >/dev/null 2>&1 & sleep 2; }
-          setsid steam steam://rungameid/3339420 >/dev/null 2>&1 & }
+# окремий X-сервер :2 і служби піднімає yw-run (параметри запуску в Steam: yw-run %command%)
+start() { setsid steam steam://rungameid/3339420 >/dev/null 2>&1 & }
 set_key() { sed -i "s|^$1=.*|$1=$2|" "${FILES[@]}"; }
 
 # надіслати команду живій грі й показати відповідь (якщо є)

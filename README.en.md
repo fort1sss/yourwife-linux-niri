@@ -21,7 +21,7 @@ Make **Your Wife** (Steam app 3339420, a Live2D anime desktop companion for Wind
   - any `*.exp3.json` expressions shipped with Workshop models can be mixed freely;
   - they are remembered per character.
 - **She stays above fullscreen windows**, like "always on top" on Windows (needs the niri patch).
-- **Steam notification toasts** go to the bottom-right corner.
+- **Steam notification toasts** go to the bottom-right corner (while the game runs).
 
 ![The game menu with the size slider](docs/menu.webp)
 
@@ -36,7 +36,7 @@ Make **Your Wife** (Steam app 3339420, a Live2D anime desktop companion for Wind
 | Stuck on one niri workspace | `bin/niri-pin` moves her to the active workspace, unless she is locked |
 | Eyes don't follow the cursor (Wayland hides it from clients) | patched `niri msg cursor-position` + `bin/yw-gaze` writes the cursor position relative to her into `linux_gaze.txt` (30 Hz while moving, 4 Hz when still). `linux_key.gd` disables the game's look effect and drives an identical one itself. No synthetic mouse motion goes to Wine any more: Wine delivered it to the window underneath her |
 | Game windows got hover and clicks with "double coordinates", both in their own area and in hers | Under XWayland all game X windows sit at (0,0) on top of each other, and to X she is click-through (the game polls clicks on her itself), so X handed events to the window beneath her. `yw-gaze` empties the X input shape of every game window except the one under the real cursor. All windows are also kept at (0,0) for Wine, and each window reports its real size |
-| Hovering the character opens Steam menus (all X windows in xwayland-satellite sit at 0,0) | the game gets its own X server: `xwayland-satellite :2` + Steam launch option `DISPLAY=:2 %command%` |
+| Hovering the character opens Steam menus (all X windows in xwayland-satellite sit at 0,0) | the game gets its own X server: `xwayland-satellite :2`, started by `bin/yw-run` (Steam launch option `~/.local/bin/yw-run %command%`) |
 | The game can't resize its own window under niri, so you get cut-off parts and stripes | the game reports the size it wants, `yw-gaze` applies width, height and offset in one niri request, and `no-resize-animation` (patch) turns off niri's resize animation for it |
 | The game menu took 2–20 s to open (it creates a `SystemFont` per row, which is slow under Wine) | `game/linux_key.gd` swaps the menu window's script for `game/linux_menu.gd`: one window, same items and actions, ~10 ms |
 | Clicking outside the menu doesn't close it | `niri-pin` closes it when focus moves to another window; `yw-menu-catcher` adds an invisible layer under the windows that catches clicks on the empty desktop |
@@ -77,9 +77,12 @@ If your niri doesn't have the patch, it drops the rules that need it.
 
 Then:
 1. Steam → Your Wife → Properties:
-   - set **Launch options** to `DISPLAY=:2 %command%`;
+   - set **Launch options** to `/home/YOU/.local/bin/yw-run %command%` (full path; with the AUR package just `yw-run %command%`);
+     `yw-run` starts the separate X server `:2` and the helpers (`niri-pin`, `yw-gaze`, `yw-tray` and mod helpers from `~/.config/yourwife/run.d/`) with the game and stops them when it exits, so nothing of it runs in the background while the game is closed;
    - turn the **Steam overlay** off.
-2. Log out of niri and back in.
+2. Start the game. No need to log out of niri: it picks up the rules at once.
+
+**Updating from an older version** (where the helpers and `xwayland-satellite :2` started with niri): run `./install.sh` again, change the Steam launch options to `~/.local/bin/yw-run %command%` (AUR package: `yw-run %command%`), and log out of niri and back in once so the old background helpers go away.
 
 **Optional, for all features: build niri with the patch.** The patch is made against [niri-shaders](https://github.com/Sileyesi/niri-shaders), a niri fork with per-window shaders.
 ```bash
@@ -120,6 +123,7 @@ The adaptation can load mods. A mod is a folder `user://mods/<name>/` with a `mo
 - `lk.unregister_hotkey(id)` removes a mod's hotkey from the menu, the settings and niri.
 - `lk.menu_box()`, `lk.menu_color()`, `lk.theme_accent()`, `lk.theme_scheme()` and `lk._noto_font()` give the menu's theme and fonts.
 - `yourwife key ID` and `yourwife mod NAME METHOD [ARG]` control a mod from the terminal.
+- `~/.config/yourwife/run.d/` holds a mod's background services (executables or links to them). `yw-run` starts them with the game and restarts them if they crash. When the game exits it sends SIGTERM and gives them up to 2 minutes to finish their work, then stops them.
 
 Available mods:
 - **[yourwife-niri-chat](https://github.com/fort1sss/yourwife-niri-chat)** adds an Intelligence (chat system) mode: personas with a personality, memory and growth that you talk to through Claude, ChatGPT or Gemini.

@@ -48,15 +48,9 @@ window-rule {
     shadow { off; }
 }
 
-// Separate X server only for the game (Steam launch options: DISPLAY=:2 %command%),
-// so Steam's X window does not steal hover from the character.
-spawn-at-startup "xwayland-satellite" ":2"
-// Character follows you across workspaces; Steam toasts placement (restarts itself if it dies).
-spawn-sh-at-startup "while true; do @BIN@/niri-pin; sleep 2; done"
-// Eyes follow the cursor over the whole screen + window size sync for the game (restarts itself).
-spawn-sh-at-startup "while true; do @BIN@/yw-gaze; sleep 2; done"
-// Tray icon in waybar (StatusNotifierItem): left click — game menu, right click — actions (restarts itself).
-spawn-sh-at-startup "while true; do @BIN@/yw-tray; sleep 2; done"
+// The separate X server :2 and the helpers (niri-pin, yw-gaze, yw-tray, mods from ~/.config/yourwife/run.d)
+// are NOT started with niri: @BIN@/yw-run starts them together with the game and stops them when it exits.
+// Steam launch options: @BIN@/yw-run %command%
 
 // "Start with the system" from the game's settings (flag file linux_autostart in the game's user dir)
 spawn-sh-at-startup "sleep 6; [ -e \"$HOME/.local/share/Steam/steamapps/compatdata/3339420/pfx/drive_c/users/steamuser/AppData/Roaming/Godot/app_userdata/你的老婆/linux_autostart\" ] && @BIN@/yourwife start"

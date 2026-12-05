@@ -12,7 +12,7 @@ if [ "$1" = "--system" ]; then
     BIN=/usr/bin
 else
     BIN="$HOME/.local/bin"
-    for f in yourwife yw-gaze niri-pin yw-tray yw-menu-catcher; do
+    for f in yourwife yw-run yw-gaze niri-pin yw-tray yw-menu-catcher; do
         install -Dm755 "bin/$f" "$BIN/$f"
     done
 fi
@@ -76,5 +76,5 @@ else
 fi
 
 niri validate >/dev/null 2>&1 && echo "Done$([ $PATCHED = 1 ] && echo ' (patched niri: all features)').
-Steam -> Your Wife -> Properties -> Launch options:  DISPLAY=:2 %command%   (and turn the Steam overlay off)
-Then log out of niri and back in."
+Steam -> Your Wife -> Properties -> Launch options:  $BIN/yw-run %command%   (and turn the Steam overlay off)
+yw-run starts the X server :2 and the helpers with the game and stops them when it exits."

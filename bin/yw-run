@@ -1,0 +1,75 @@
+#!/bin/bash
+# Your Wife launcher: everything the game needs on niri runs only while the game runs.
+#   Steam -> Your Wife -> Properties -> Launch options:   /full/path/to/yw-run %command%
+# Before the game: the separate X server :2 (xwayland-satellite) and the helpers
+# (niri-pin, yw-gaze, yw-tray + every executable that a mod put into ~/.config/yourwife/run.d/).
+# The game itself runs with DISPLAY=:2. When it exits, the helpers are stopped and the X server
+# is closed (only if yw-run started it). Log: ~/.cache/yw-run.log
+BIN="$(dirname "$(readlink -f "$0")")"
+RUN_D="${XDG_CONFIG_HOME:-$HOME/.config}/yourwife/run.d"
+LOG="$HOME/.cache/yw-run.log"
+mkdir -p "$(dirname "$LOG")"
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+[ $# -gt 0 ] || { echo "usage: yw-run <game command>   (Steam launch options: $0 %command%)" >&2; exit 2; }
+
+# Helpers must not inherit Steam's runtime libraries / overlay (they are plain system Python/GTK programs).
+# (an array, not a function: a backgrounded function runs in a subshell and $! would not be the helper)
+CLEAN=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PYTHONHOME -u PYTHONPATH)
+
+GROUPS_=()   # process groups to kill on exit
+SAT=""
+
+# On exit helpers get SIGTERM and up to GRACE seconds to finish their work (e.g. a mod saving
+# memory after the game closed), then SIGKILL. This runs detached, so Steam sees the game closed at once.
+GRACE=120
+cleanup() {
+    trap - EXIT INT TERM HUP
+    log "game exited (rc ${rc:-?}), stopping helpers${SAT:+ and X :2}"
+    # the X server goes at once (only the game draws there), so a quick relaunch gets a fresh one
+    [ -n "$SAT" ] && kill -TERM -- "-$SAT" 2>/dev/null
+    "${CLEAN[@]}" GRACE="$GRACE" LOG="$LOG" setsid bash -c '
+        for g in "$@"; do kill -TERM -- "-$g"; done 2>/dev/null
+        for _ in $(seq "$GRACE"); do
+            alive=0; for g in "$@"; do kill -0 -- "-$g" 2>/dev/null && alive=1; done
+            [ $alive = 0 ] && break; sleep 1
+        done
+        for g in "$@"; do kill -KILL -- "-$g"; done 2>/dev/null
+        echo "$(date "+%F %T") helpers stopped" >> "$LOG"' yw-stop "${GROUPS_[@]}" >/dev/null 2>&1 &
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+# separate X server for the game (so Steam's X window does not steal hover from the character)
+if ! pgrep -f '^xwayland-satellite :2( |$)' >/dev/null; then
+    rm -f /tmp/.X11-unix/X2 /tmp/.X2-lock 2>/dev/null
+    "${CLEAN[@]}" setsid xwayland-satellite :2 >/dev/null 2>&1 &
+    SAT=$!
+    for _ in $(seq 50); do [ -S /tmp/.X11-unix/X2 ] && break; sleep 0.1; done
+    log "started xwayland-satellite :2 (pid $SAT)"
+fi
+
+# helper = endless restart loop in its own process group (setsid execs directly -> $! is the group id)
+helper() {
+    "${CLEAN[@]}" setsid bash -c 'while :; do "$@"; sleep 2; done' yw-helper "$@" >/dev/null 2>&1 &
+    GROUPS_+=("$!")
+    log "helper $1 (group $!)"
+}
+for h in niri-pin yw-gaze yw-tray; do
+    [ -x "$BIN/$h" ] && helper "$BIN/$h"
+done
+if [ -d "$RUN_D" ]; then
+    for h in "$RUN_D"/*; do [ -x "$h" ] && helper "$h"; done
+fi
+
+# watchdog: if yw-run itself gets killed hard (kill -9), still stop the helpers and the X server
+"${CLEAN[@]}" SAT="$SAT" setsid bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 5; done; shift
+    for g in "$@"; do kill -TERM -- "-$g"; done 2>/dev/null
+    [ -n "$SAT" ] && kill -- "-$SAT" 2>/dev/null' yw-watchdog "$$" "${GROUPS_[@]}" >/dev/null 2>&1 &
+WD=$!
+GROUPS_+=("$WD")
+
+log "game: $*"
+DISPLAY=:2 "$@"
+rc=$?
+exit $rc
