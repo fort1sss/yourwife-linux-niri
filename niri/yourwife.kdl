@@ -7,6 +7,9 @@
 // Fallback for setups where that fails: uncomment the magenta-key shader and delete user://linux_alpha.
 window-rule {
     match app-id="^steam_app_3339420$"
+    // every game window floats (otherwise niri could tile the character or the Wine tray strip full-screen,
+    // drawn on a white background); niri-pin also floats any game window that slipped through
+    open-floating true
     // shader "shaders/magenta-key.frag" { uniform "tolerance" 0.3; uniform "outline_px" 0.0; uniform "outline_color" 0.85 0.85 0.85 0.9; }
     border { off; }
     shadow { off; }

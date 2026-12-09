@@ -109,6 +109,29 @@ def act(*a):
     subprocess.run(["niri", "msg", "action", *a], capture_output=True)
 
 
+def ensure_floating(w):
+    """Усі вікна гри — плаваючі. Правило niri open-floating діє лише в момент відкриття, а X-вікно
+    отримує app-id трохи пізніше — тож героїня чи чат інколи відкривались колонкою на весь екран."""
+    if (w.get("app_id") or "") == GAME and not w.get("is_floating") and w.get("title"):
+        act("toggle-window-floating", "--id", str(w["id"]))
+
+
+def park_tray(w):
+    """Розтягнуту на весь екран смужку трею — у правий нижній кут (на екрані лишається ~40x75, невидимо)."""
+    try:
+        out = next(iter(niri_json("outputs").values()))["logical"]
+    except Exception:
+        return
+    px, py = w["layout"].get("tile_pos_in_workspace_view") or (0, 0)
+    if px >= out["width"] - 200 and py >= out["height"] - 200:
+        return
+    if not w.get("is_floating"):
+        act("toggle-window-floating", "--id", str(w["id"]))
+        return                               # наступна подія (вже плаваюче) — тоді перемістимо
+    act("move-floating-window", "--id", str(w["id"]), "-x", f"{int(out['width'] - px):+d}",
+        "-y", f"{int(out['height'] - py):+d}")
+
+
 def handle_game_untitled(w):
     """Вікна Your Wife без назви: смужка трею Wine (160x20) — невидима в правому нижньому куті;
     решта — меню гри (рідне PopupMenu): плаваюче, біля курсора, підменю — праворуч від батьківського."""
@@ -116,8 +139,30 @@ def handle_game_untitled(w):
         return
     wid = w["id"]
     size = tuple(w["layout"].get("window_size") or (0, 0))
-    if size == (160, 20):
+    # смужка трею Wine (explorer.exe) — 160x20; але niri міг розтягнути її на весь екран (біле вікно)
+    # (pid у niri однаковий для всіх X-вікон, тож за розміром: меню гри ніколи не займає майже весь екран)
+    try:
+        out = next(iter(niri_json("outputs").values()))["logical"]
+        big = size[0] >= out["width"] * 0.9 and size[1] >= out["height"] * 0.9
+    except Exception:
+        big = False
+    is_tray = size == (160, 20) or big
+    if is_tray and game_seen.get(wid) == "tray" and size != (160, 20):
+        park_tray(w)                         # перевірка при кожній зміні вікна: niri міг не встигнути
+        return
+    if is_tray:
         if game_seen.get(wid) != "tray":
+            if not w.get("is_floating"):
+                act("toggle-window-floating", "--id", str(wid))
+            if size != (160, 20):
+                act("set-window-width", "--id", str(wid), "160")
+                act("set-window-height", "--id", str(wid), "20")
+                # висоту Wine може не віддати — тоді просто в правий нижній кут (niri лишає на екрані ~40x75)
+                cur = next((x for x in niri_json("windows") if x["id"] == wid), w)
+                px, py = cur["layout"].get("tile_pos_in_workspace_view") or (0, 0)
+                out = next(iter(niri_json("outputs").values()))["logical"]
+                act("move-floating-window", "--id", str(wid), "-x", f"{int(out['width'] - px):+d}",
+                    "-y", f"{int(out['height'] - py):+d}")
             subprocess.run(["niri", "msg", "window-shader", "set", "--id", str(wid), HIDE], capture_output=True)
             game_seen[wid] = "tray"
         return
@@ -172,6 +217,7 @@ def main():
                     with open(os.path.expanduser("~/.cache/niri-pin.log"), "a") as f:
                         f.write(f'{w["id"]} {w.get("title")!r} float={w.get("is_floating")} {w["layout"].get("window_size")}\n')
                 place_toast(w)
+                ensure_floating(w)
                 handle_game_untitled(w)
             elif "WindowFocusChanged" in ev:
                 # клік поза меню гри (фокус на іншому вікні) — закрити меню
